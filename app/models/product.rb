@@ -94,9 +94,17 @@ class Product < ApplicationRecord
     self.name = name.strip if name
   end
 
+  # Called from after_touch, i.e. when an upstream recipe's lead days may have
+  # moved. Recompute, but only cascade to order items when the value actually
+  # changed, and cascade through a job rather than inline: an inline walk here
+  # ran every order item of the product inside the *calling* job (each item
+  # touch re-saves its Order, which runs the overlapping-orders validator and a
+  # MAX(total_lead_days) scan), turning one recipe edit into tens of thousands
+  # of queries. The same guard as `lead_days_relevant_change?` on the save path.
   def update_total_lead_days
+    previous_total_lead_days = total_lead_days
     update_columns(total_lead_days: set_total_lead_days)
-    touch_order_items
+    queue_touch_order_items if total_lead_days != previous_total_lead_days
   end
 
   def set_total_lead_days

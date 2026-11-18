@@ -187,6 +187,17 @@ describe Product do
       product.reload
       expect(product.total_lead_days).to eq(9)
     end
+
+    it "does not cascade to order items when the total lead days did not change" do
+      dough = FactoryBot.create(:recipe_motherdough, lead_days: 4)
+      product = FactoryBot.create(:product, motherdough: dough)
+      product.reload
+
+      expect(ModelMethodJob).to_not receive(:perform_later)
+      product.touch
+
+      expect(product.total_lead_days).to eq(4)
+    end
   end
 
   describe "#async" do

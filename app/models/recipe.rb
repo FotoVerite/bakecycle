@@ -85,9 +85,15 @@ class Recipe < ApplicationRecord
     recipe_items.order("sort_id asc")
   end
 
+  # Only propagate upward when this recipe's own total actually moved.
+  # Propagating unconditionally made the walk re-entrant: touching a parent
+  # fires its after_touch, which re-enqueues another touch_parent_objects, so a
+  # diamond in the recipe graph (two parents sharing a child) re-walked the same
+  # recipes and products on every hop.
   def update_total_lead_days
+    previous_total_lead_days = total_lead_days
     update_columns(total_lead_days: calculate_total_lead_days)
-    queue_touch_parent_objects
+    queue_touch_parent_objects if total_lead_days != previous_total_lead_days
   end
 
   def update_product_total_lead_days
