@@ -285,7 +285,7 @@ describe BakeListData do
       )
     )
     xlsx = BakeListXlsx.new(bakery, bake_date)
-    expect(xlsx.wholesale_rows).to contain_exactly(["Croissant", 10, nil, nil])
+    expect(xlsx.wholesale_rows).to contain_exactly(["Croissant", 10, nil, nil, nil])
   end
 
   it "uses the authoritative RunItem overbake for a retail-only product's Wholesale Bread row once kickoff has run" do
@@ -304,7 +304,7 @@ describe BakeListData do
 
     xlsx = BakeListXlsx.new(bakery, bake_date)
 
-    expect(xlsx.wholesale_rows).to contain_exactly(["Croissant", 7, nil, nil])
+    expect(xlsx.wholesale_rows).to contain_exactly(["Croissant", 7, nil, nil, nil])
   end
 
   it "does not add a Wholesale Bread row for a retail-only product with no overbake" do

@@ -35,6 +35,13 @@ class BakeListXlsx
   PULL_PREP_STORE_COLUMNS = STORE_COLUMNS.merge("Grand Central" => /grand central/i).freeze
   OTHER_SHEET_HEADERS = (%w[Item Total] + PULL_PREP_STORE_COLUMNS.keys + ["Retail", "Blue Bottle", "Wholesale"]).freeze
 
+  # Blank columns at the end of every item row on both bread sheets, filled in
+  # by hand during production (BOH's 12/10 Bake List update).
+  PRODUCTION_COUNT_HEADERS = ["Baked Count", "Sellable Count", "Sellable Difference"].freeze
+  BLANK_PRODUCTION_COUNTS = Array.new(PRODUCTION_COUNT_HEADERS.length).freeze
+  RETAIL_HEADERS = (%w[Item Total] + STORE_COLUMNS.keys + PRODUCTION_COUNT_HEADERS).freeze
+  WHOLESALE_HEADERS = (%w[Item Total] + PRODUCTION_COUNT_HEADERS).freeze
+
   def initialize(bakery, bake_date)
     @bakery = bakery
     @bake_date = bake_date.to_date
@@ -85,22 +92,17 @@ class BakeListXlsx
     tray_count_rows(wholesale_totals_by_name)
   end
 
+  # Item, Total Tray, Total Piece, and a blank Pull Check Count for staff to
+  # fill in. The per-channel Wholesale/Retail breakdowns and their check
+  # columns were dropped at BOH's request (12/10 Bake List update).
   def viennoiserie_rows
     @data.viennoiserie_pick_items.map do |row|
       # Synthetic fixed-tray rows (e.g. Pate Fermentee) carry their tray count
-      # directly and have no retail/wholesale split to break down.
-      next [row[:name], row[:fixed_trays], nil, nil, nil, nil, nil, nil, nil, nil, nil] if row[:fixed_trays]
+      # directly, with no piece remainder.
+      next [row[:name], row[:fixed_trays], nil, nil] if row[:fixed_trays]
 
       total_trays, total_pieces = tray_parts(row[:pieces_per_tray], row[:quantity])
-      wholesale_trays, wholesale_pieces = tray_parts(row[:pieces_per_tray], row[:wholesale_quantity])
-      retail_trays, retail_pieces = tray_parts(row[:pieces_per_tray], row[:retail_quantity])
-
-      [
-        row[:name],
-        total_trays, total_pieces,
-        wholesale_trays, wholesale_pieces, nil, nil,
-        retail_trays, retail_pieces, nil, nil
-      ]
+      [row[:name], total_trays, total_pieces, nil]
     end
   end
 
@@ -109,10 +111,9 @@ class BakeListXlsx
   # Retail Bread, Wholesale Bread, and Pull Prep all carry a blank leading
   # column (unstyled, no border/fill) to the left of "Item" -- staff use it
   # to hand-check items off as they're pulled. Confirmed against the
-  # client's own annotated 8/21 Bake List. Vienn Pick is intentionally
-  # unchanged; it wasn't part of this request.
+  # client's own annotated 8/21 Bake List. Vienn Pick has no leading column.
   def add_retail_sheet(workbook, styles)
-    column_count = STORE_COLUMNS.length + 2
+    column_count = RETAIL_HEADERS.length
     workbook.add_worksheet(name: "Retail Bread") do |sheet|
       sheet.add_row [nil, "Bake List #{@bake_date.strftime('%A, %-m/%-d')}", nil, nil, "Retail Bread"]
       sheet.add_row [nil, "RETAIL"], style: [nil, styles.fetch(:title)]
@@ -121,7 +122,7 @@ class BakeListXlsx
       retail_sections.each do |section|
         sheet.add_row [nil, section[:name]], style: [nil, styles.fetch(:section)]
         merge_row!(sheet, column_count, start_column: "B")
-        sheet.add_row [nil, *(%w[Item Total] + STORE_COLUMNS.keys)],
+        sheet.add_row [nil, *RETAIL_HEADERS],
                       style: [nil, *Array.new(column_count, styles.fetch(:header))]
         retail_section_rows(section).each_with_index do |cells, index|
           sheet.add_row [nil, *cells],
@@ -129,12 +130,12 @@ class BakeListXlsx
         end
       end
       add_tray_count_section(sheet, styles, column_count, retail_tray_count_rows)
-      sheet.column_widths 5.33, 36, 12, *Array.new(column_count - 2, 18)
+      sheet.column_widths 5.33, 36, 12, *Array.new(STORE_COLUMNS.length, 16), 14, 16, 20
     end
   end
 
   def add_wholesale_sheet(workbook, styles)
-    column_count = 4
+    column_count = WHOLESALE_HEADERS.length
     workbook.add_worksheet(name: "Wholesale Bread") do |sheet|
       sheet.add_row [nil, "Bake List #{@bake_date.strftime('%A, %-m/%-d')}", nil, nil, "Wholesale Bread"]
       sheet.add_row [nil, "WHOLESALE"], style: [nil, styles.fetch(:title)]
@@ -143,7 +144,7 @@ class BakeListXlsx
       wholesale_sections.each do |section|
         sheet.add_row [nil, section[:name]], style: [nil, styles.fetch(:section)]
         merge_row!(sheet, column_count, start_column: "B")
-        sheet.add_row [nil, "Item", "Total", "COUNT", "DIFFERENCE"],
+        sheet.add_row [nil, *WHOLESALE_HEADERS],
                       style: [nil, *Array.new(column_count, styles.fetch(:header))]
         wholesale_section_rows(section).each_with_index do |cells, index|
           sheet.add_row [nil, *cells],
@@ -151,7 +152,7 @@ class BakeListXlsx
         end
       end
       add_tray_count_section(sheet, styles, column_count, wholesale_tray_count_rows)
-      sheet.column_widths 6.5, 36, 12, 14
+      sheet.column_widths 6.5, 36, 12, 14, 16, 20
     end
   end
 
@@ -196,27 +197,13 @@ class BakeListXlsx
     workbook.add_worksheet(name: "Vienn Pick") do |sheet|
       sheet.add_row ["Bake List #{@bake_date.strftime('%A, %-m/%-d')}", nil, nil, "Vienn Pick"]
       sheet.add_row ["Viennoiserie"], style: styles.fetch(:section)
-      merge_row!(sheet, 11)
+      merge_row!(sheet, 4)
       group_header_row = sheet.rows.size + 1
-      sheet.add_row [
-        "Item",
-        "Total", nil,
-        "Wholesale", nil,
-        "Wholesale Check", nil,
-        "Retail", nil,
-        "Retail Check", nil
-      ], style: styles.fetch(:header)
-      sheet.add_row [
-        nil,
-        "Tray", "Piece",
-        "Tray", "Piece",
-        "Count", "Initial",
-        "Tray", "Piece",
-        "Count", "Initial"
-      ], style: styles.fetch(:header)
+      sheet.add_row ["Item", "Total", nil, "Pull Check"], style: styles.fetch(:header)
+      sheet.add_row [nil, "Tray", "Piece", "Count"], style: styles.fetch(:header)
       merge_vienn_pick_headers!(sheet, group_header_row)
       viennoiserie_rows.each_with_index do |row, index|
-        sheet.add_row row, style: row_style(@workbook_styles, 11, background: zebra_bg(index))
+        sheet.add_row row, style: row_style(@workbook_styles, 4, background: zebra_bg(index))
       end
       sheet.add_row []
       sheet.add_row ["Tray Counts"], style: styles.fetch(:title)
@@ -226,7 +213,7 @@ class BakeListXlsx
         sheet.add_row [row[:name], row[:pieces_per_tray]],
                       style: row_style(@workbook_styles, 2, background: zebra_bg(index))
       end
-      sheet.column_widths 36, 14, 10, 10, 10, 14, 14, 10, 10, 14, 14
+      sheet.column_widths 36, 14, 10, 20
     end
   end
 
@@ -270,10 +257,12 @@ class BakeListXlsx
   end
 
   def wholesale_section_rows(section)
-    rows = section[:rows].map { |row| [row[:product].name, wholesale_total(row), nil, nil] }
+    rows = section[:rows].map { |row| [row[:product].name, wholesale_total(row), *BLANK_PRODUCTION_COUNTS] }
 
     roule_rows = section[:rows].select { |row| roule_product?(row[:product]) }
-    rows << [ROULE_TOTAL_NAME, roule_rows.sum { |row| wholesale_total(row) }, nil, nil] if roule_rows.size > 1
+    if roule_rows.size > 1
+      rows << [ROULE_TOTAL_NAME, roule_rows.sum { |row| wholesale_total(row) }, *BLANK_PRODUCTION_COUNTS]
+    end
     rows
   end
 
@@ -282,7 +271,8 @@ class BakeListXlsx
 
     roule_rows = section[:rows].select { |row| roule_product?(row[:product]) }
     if roule_rows.size > 1
-      rows << [ROULE_TOTAL_NAME, roule_rows.sum { |row| row[:quantity] }, *Array.new(STORE_COLUMNS.length)]
+      rows << [ROULE_TOTAL_NAME, roule_rows.sum { |row| row[:quantity] }, *Array.new(STORE_COLUMNS.length),
+               *BLANK_PRODUCTION_COUNTS]
     end
     rows
   end
@@ -297,7 +287,7 @@ class BakeListXlsx
   end
 
   def retail_row_cells(row)
-    [row[:product].name, row[:quantity], *store_quantities(row)]
+    [row[:product].name, row[:quantity], *store_quantities(row), *BLANK_PRODUCTION_COUNTS]
   end
 
   # Retail = Smith + Franklin + Grand Central (all three retail-style pickup
@@ -347,9 +337,7 @@ class BakeListXlsx
 
   def merge_vienn_pick_headers!(sheet, header_row)
     sheet.merge_cells("A#{header_row}:A#{header_row + 1}")
-    %w[B:C D:E F:G H:I J:K].each do |columns|
-      sheet.merge_cells("#{columns.split(':').first}#{header_row}:#{columns.split(':').last}#{header_row}")
-    end
+    sheet.merge_cells("B#{header_row}:C#{header_row}")
   end
 
   def column_letter(column_count)

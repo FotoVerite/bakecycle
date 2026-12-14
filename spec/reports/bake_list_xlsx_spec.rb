@@ -34,26 +34,26 @@ describe BakeListXlsx do
     report = described_class.new(bakery, bake_date)
 
     expect(report.retail_sections.map { |section| section[:name] }).to eq(%w[Bread Viennoiserie])
-    # Item, Total, Smith, Franklin (no Grand Central store column)
+    # Item, Total, Smith, Franklin (no Grand Central store column), then three blank production-count columns
     expect(report.retail_rows).to eq(
       [
-        ["Baguette", 36, 24, 12],
-        ["Croissant", 8, 8, 0]
+        ["Baguette", 36, 24, 12, nil, nil, nil],
+        ["Croissant", 8, 8, 0, nil, nil, nil]
       ]
     )
 
     expect(report.wholesale_sections.map { |section| section[:name] }).to eq(%w[Cookie Viennoiserie])
     expect(report.wholesale_rows).to eq(
       [
-        ["Chocolate Chip Cookie", 96, nil, nil],
-        ["Croissant", 22, nil, nil]
+        ["Chocolate Chip Cookie", 96, nil, nil, nil],
+        ["Croissant", 22, nil, nil, nil]
       ]
     )
 
     expect(report.viennoiserie_rows).to eq(
       [
-        ["Croissant", 1, 10, 1, 2, nil, nil, 0, 8, nil, nil],
-        ["Pate Fermentee", 8, nil, nil, nil, nil, nil, nil, nil, nil, nil]
+        ["Croissant", 1, 10, nil],
+        ["Pate Fermentee", 8, nil, nil]
       ]
     )
   end
@@ -77,11 +77,11 @@ describe BakeListXlsx do
 
     expect(report.wholesale_rows).to eq(
       [
-        ["Almond Croissant", 5, nil, nil],
-        ["Ham & Brie Croissant", 17, nil, nil],
-        ["Roule, Cinnamon", 20, nil, nil],
-        ["Roule, Everything", 12, nil, nil],
-        ["ROULE TOTAL", 32, nil, nil]
+        ["Almond Croissant", 5, nil, nil, nil],
+        ["Ham & Brie Croissant", 17, nil, nil, nil],
+        ["Roule, Cinnamon", 20, nil, nil, nil],
+        ["Roule, Everything", 12, nil, nil, nil],
+        ["ROULE TOTAL", 32, nil, nil, nil]
       ]
     )
   end
@@ -97,9 +97,9 @@ describe BakeListXlsx do
 
     expect(described_class.new(bakery, bake_date).retail_rows).to eq(
       [
-        ["Roule, Cinnamon", 20, 0, 0],
-        ["Roule, Everything", 12, 0, 0],
-        ["ROULE TOTAL", 32, nil, nil]
+        ["Roule, Cinnamon", 20, 0, 0, nil, nil, nil],
+        ["Roule, Everything", 12, 0, 0, nil, nil, nil],
+        ["ROULE TOTAL", 32, nil, nil, nil, nil, nil]
       ]
     )
   end
@@ -153,8 +153,8 @@ describe BakeListXlsx do
     # then the fixed 8-tray Pate Fermentee prep row. No per-flavor rows.
     expect(report.viennoiserie_rows).to eq(
       [
-        ["Roule", 1, 30, 1, 30, nil, nil, 0, 0, nil, nil],
-        ["Pate Fermentee", 8, nil, nil, nil, nil, nil, nil, nil, nil, nil]
+        ["Roule", 1, 30, nil],
+        ["Pate Fermentee", 8, nil, nil]
       ]
     )
   end
@@ -175,16 +175,16 @@ describe BakeListXlsx do
     # Croissant (24 / 60 = 0 trays + 24), Almond Croissant (6 / 20 = 0 trays + 6).
     expect(report.viennoiserie_rows).to eq(
       [
-        ["Almond Croissant", 0, 6, 0, 0, nil, nil, 0, 6, nil, nil],
-        ["Croissant", 0, 24, 0, 0, nil, nil, 0, 24, nil, nil],
-        ["Pate Fermentee", 8, nil, nil, nil, nil, nil, nil, nil, nil, nil]
+        ["Almond Croissant", 0, 6, nil],
+        ["Croissant", 0, 24, nil],
+        ["Pate Fermentee", 8, nil, nil]
       ]
     )
     # Retail Bread: same two distinct rows, per-variant.
     expect(report.retail_rows).to eq(
       [
-        ["Almond Croissant", 6, 0, 0],
-        ["Croissant", 24, 0, 0]
+        ["Almond Croissant", 6, 0, 0, nil, nil, nil],
+        ["Croissant", 24, 0, 0, nil, nil, nil]
       ]
     )
   end
@@ -204,8 +204,8 @@ describe BakeListXlsx do
     # 30 total using Croissant's own tray size (60), not the extra product's.
     expect(report.viennoiserie_rows).to eq(
       [
-        ["Croissant", 0, 30, 0, 0, nil, nil, 0, 30, nil, nil],
-        ["Pate Fermentee", 8, nil, nil, nil, nil, nil, nil, nil, nil, nil]
+        ["Croissant", 0, 30, nil],
+        ["Pate Fermentee", 8, nil, nil]
       ]
     )
   end
@@ -240,7 +240,7 @@ describe BakeListXlsx do
     report = described_class.new(bakery, bake_date)
 
     # Franklin didn't order -- still present, as an explicit 0.
-    expect(report.retail_rows).to eq([["Baguette", 12, 12, 0]])
+    expect(report.retail_rows).to eq([["Baguette", 12, 12, 0, nil, nil, nil]])
   end
 
   it "bakes retail to order and loads the whole day's overbake onto the Wholesale Bread sheet" do
@@ -262,8 +262,8 @@ describe BakeListXlsx do
     # total -- ceil(140 * 25 / 100) = 35 -- and all of it lands on the
     # Wholesale Bread sheet's Total: 100 + 35 = 135. The Retail Bread sheet is
     # order-only (40, no overbake column).
-    expect(report.wholesale_rows).to eq([["Cookie", 135, nil, nil]])
-    expect(report.retail_rows).to eq([["Cookie", 40, 40, 0]])
+    expect(report.wholesale_rows).to eq([["Cookie", 135, nil, nil, nil]])
+    expect(report.retail_rows).to eq([["Cookie", 40, 40, 0, nil, nil, nil]])
   end
 
   # Reproduces the reported bug: a product with a retail bake and no wholesale
@@ -282,8 +282,8 @@ describe BakeListXlsx do
 
     # ceil(40 * 25 / 100) = 10, all of it landing on the Wholesale Bread
     # sheet even though there's no wholesale order at all.
-    expect(report.wholesale_rows).to eq([["Croissant", 10, nil, nil]])
-    expect(report.retail_rows).to eq([["Croissant", 40, 40, 0]])
+    expect(report.wholesale_rows).to eq([["Croissant", 10, nil, nil, nil]])
+    expect(report.retail_rows).to eq([["Croissant", 40, 40, 0, nil, nil, nil]])
   end
 
   it "sizes the overbake off wholesale alone when the product has no retail bake that day" do
@@ -297,7 +297,7 @@ describe BakeListXlsx do
 
     # No retail bake, so the grand total is just the wholesale 100:
     # ceil(100 * 25 / 100) = 25 -> 125.
-    expect(report.wholesale_rows).to eq([["Cookie", 125, nil, nil]])
+    expect(report.wholesale_rows).to eq([["Cookie", 125, nil, nil, nil]])
   end
 
   it "generates a valid xlsx workbook" do
@@ -316,14 +316,14 @@ describe BakeListXlsx do
       expect(workbook_xml).to include("Vienn Pick")
 
       vienn_pick_xml = zip.read("xl/worksheets/sheet4.xml")
-      expect(vienn_pick_xml).to include("ref='A3:A4'")
-      expect(vienn_pick_xml).to include("ref='B3:C3'", "ref='D3:E3'", "ref='F3:G3'", "ref='H3:I3'", "ref='J3:K3'")
+      expect(vienn_pick_xml).to include("ref='A2:D2'", "ref='A3:A4'", "ref='B3:C3'")
+      expect(vienn_pick_xml).not_to include("ref='D3:E3'")
       expect(vienn_pick_xml).to include('width="14" min="2" max="2"')
     end
   end
 
-  it "leaves a blank leading column on Retail Bread, Wholesale Bread, and Pull Prep, and renames " \
-     "Wholesale's Missing/Extra headers to Count/Difference" do
+  it "leaves a blank leading column on Retail Bread, Wholesale Bread, and Pull Prep, and labels both " \
+     "bread sheets' blank columns Baked Count/Sellable Count/Sellable Difference" do
     croissant = create(:product, bakery: bakery, name: "Croissant", product_type: "bread", bake_lead_days: 1,
                                  over_bake: 0)
     wholesale_shipment = create(:shipment, bakery: bakery, date: bake_date + 1.day)
@@ -333,10 +333,10 @@ describe BakeListXlsx do
 
     Zip::File.open_buffer(StringIO.new(workbook)) do |zip|
       shared_strings = zip.read("xl/sharedStrings.xml")
-      expect(shared_strings).to include(">COUNT<")
-      expect(shared_strings).to include(">DIFFERENCE<")
-      expect(shared_strings).not_to include(">MISSING<")
-      expect(shared_strings).not_to include(">EXTRA<")
+      expect(shared_strings).to include(">Baked Count<", ">Sellable Count<", ">Sellable Difference<")
+      expect(shared_strings).not_to include(">COUNT<", ">DIFFERENCE<", ">MISSING<", ">EXTRA<")
+      expect(shared_strings).not_to include(">Wholesale Check<", ">Retail Check<", ">Initial<")
+      expect(shared_strings).to include(">Pull Check<")
 
       # column A is header-content-free (banner merges -- title row, section
       # headers -- start at B, not A) on the three sheets that got the new
